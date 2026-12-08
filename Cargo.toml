@@ -29,7 +29,6 @@ members = [
     "crates/rune-perf",
     "crates/rune-perf-monitor",
     "crates/rune-psychoscript",
-    "crates/rune-luau",
     "crates/rune-taffy",
     "themes/opencode",
     "examples/android-gallery",
