@@ -9,7 +9,7 @@
 //! Low Power Mode caps frame pacing at 60 Hz across both built-in ProMotion panels (where
 //! CVDisplayLink, CADisplayLink and NSScreen still report 120 Hz) and high-refresh external
 //! displays. Thermal pressure (`NSProcessInfo.thermalState`) steps pacing down automatically
-//! under `Fair`, `Serious`, and `Critical` load, and active links re-poll both once a second.
+//! under `Serious` and `Critical` load, and active links re-poll both once a second.
 #![allow(deprecated)] // CVDisplayLink supports the same macOS versions as winit.
 #![allow(unsafe_code)]
 

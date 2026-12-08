@@ -32,8 +32,8 @@ pub(crate) enum ThermalState {
     /// Cool / normal operating temperature: no thermal cap.
     #[default]
     Nominal,
-    /// Mild thermal pressure: user-steered motion stays at full display rate; unsteered motion
-    /// caps at 60 Hz (`LOW_POWER_FRAME`).
+    /// Mild thermal pressure, where a busy Mac sits for hours: no cap. Halving unsteered motion
+    /// here put every streaming answer and animation at 60 Hz on a loaded 120 Hz MacBook.
     Fair,
     /// High thermal pressure (e.g. a fanless laptop under sustained GPU load): steered motion
     /// caps at 60 Hz and unsteered motion caps at 30 Hz.
@@ -55,8 +55,7 @@ impl ThermalState {
     /// Cap applied to unsteered (ambient) frames under this thermal state.
     pub(crate) fn ambient_period(self) -> Option<Duration> {
         match self {
-            Self::Nominal => None,
-            Self::Fair => Some(LOW_POWER_FRAME),
+            Self::Nominal | Self::Fair => None,
             Self::Serious => Some(THERMAL_SERIOUS_AMBIENT_FRAME),
             Self::Critical => Some(THERMAL_CRITICAL_AMBIENT_FRAME),
         }

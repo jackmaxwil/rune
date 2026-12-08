@@ -47,18 +47,18 @@ fn thermal_state_nominal_leaves_100hz_and_120hz_pacing_uncapped() {
 }
 
 #[test]
-fn thermal_state_fair_caps_unsteered_motion_while_preserving_full_steered_rate() {
+fn thermal_state_fair_keeps_full_rate_for_steered_and_unsteered_motion() {
     let t0 = crate::time::now();
     let period_120 = Duration::from_nanos(1_000_000_000 / 120);
     let period_100 = Duration::from_nanos(1_000_000_000 / 100);
     let frame_work = Duration::from_micros(900);
 
-    // 120 Hz panel under Fair thermal pressure: unsteered halves to 60 Hz, steered keeps 120 Hz.
+    // Fair is where a busy Mac sits for hours: a streaming answer or an animation keeps 120 Hz.
     let mut unsteered_120 = DisplayLinkCore::new(period_120);
     unsteered_120.set_thermal(ThermalState::Fair);
     let (draws, waits) = drive_ticks(&mut unsteered_120, t0, period_120, frame_work, 120, |_, _, _| {});
-    assert_eq!(draws, 60, "Fair thermal pressure caps unsteered 120 Hz to 60 Hz");
-    assert_eq!(waits, 60);
+    assert_eq!(draws, 120, "Fair thermal pressure keeps unsteered 120 Hz motion at 120 Hz");
+    assert_eq!(waits, 0);
 
     let mut steered_120 = DisplayLinkCore::new(period_120);
     steered_120.set_thermal(ThermalState::Fair);
@@ -68,12 +68,11 @@ fn thermal_state_fair_caps_unsteered_motion_while_preserving_full_steered_rate()
     assert_eq!(draws, 120, "Fair thermal pressure keeps user-steered input at full 120 Hz");
     assert_eq!(waits, 0);
 
-    // 100 Hz external 4K display under Fair thermal pressure: unsteered halves to 50 Hz.
     let mut unsteered_100 = DisplayLinkCore::new(period_100);
     unsteered_100.set_thermal(ThermalState::Fair);
     let (draws, waits) = drive_ticks(&mut unsteered_100, t0, period_100, frame_work, 100, |_, _, _| {});
-    assert_eq!(draws, 50, "Fair thermal pressure caps unsteered 100 Hz external display to 50 Hz");
-    assert_eq!(waits, 50);
+    assert_eq!(draws, 100, "Fair thermal pressure keeps an unsteered 100 Hz external display at 100 Hz");
+    assert_eq!(waits, 0);
 }
 
 #[test]
@@ -154,7 +153,7 @@ fn thermal_pressure_adapts_and_recovers_mid_stream_without_stopping_link() {
             per_second[sec] += 1;
         }
     }
-    assert_eq!(per_second, [100, 50, 25, 100], "continuous stream must step down and recover cleanly");
+    assert_eq!(per_second, [100, 100, 25, 100], "continuous stream must step down and recover cleanly");
     assert_eq!(core.coast(), Effects::one(LinkEffect::ArmCoast { ticks_left: 15 }));
 }
 

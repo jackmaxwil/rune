@@ -160,7 +160,7 @@ fn display_link_core_cap_period_integrates_power_thermal_and_steering() {
     );
     core.set_capped(false);
 
-    // Thermal::Fair allows 120 Hz while steered, suppresses once idle steering expires.
+    // Thermal::Fair keeps 120 Hz while steered and once idle steering expires.
     core.set_thermal(ThermalState::Fair);
     assert_eq!(
         compute_promotion_range(effective_refresh_hz(p120, core.cap_period_at(t0), Some(120.0)), true),
@@ -169,7 +169,7 @@ fn display_link_core_cap_period_integrates_power_thermal_and_steering() {
     let after_idle = t0 + STEERED_IDLE + Duration::from_millis(1);
     assert_eq!(
         compute_promotion_range(effective_refresh_hz(p120, core.cap_period_at(after_idle), Some(120.0)), true),
-        None,
+        Some(range(80.0, 120.0, 120.0)),
     );
 
     // Thermal::Serious and Critical suppress even when steered.
