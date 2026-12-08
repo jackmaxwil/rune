@@ -53,9 +53,9 @@ fn urgent_admission_bypasses_wait_once_advances_target_and_resumes_pacing() {
     core.presented(ms(5));
 
     // Normal pacing resumes immediately: a redraw right after waits, and a burst tick within
-    // the 2 ms minimum present gap of the urgent present also waits before normal paced ticks resume.
+    // the 2 ms minimum gap of the urgent claim also waits before normal paced ticks resume.
     assert_eq!(core.claim(None, ms(6)), Opportunity::Wait);
-    assert_eq!(core.claim(Some(ms(24)), ms(7)), Opportunity::Wait);
+    assert_eq!(core.claim(Some(ms(24)), ms(5)), Opportunity::Wait);
     let next = core.claim(Some(ms(32)), ms(16));
     assert_eq!(next, Opportunity::Tick(ms(32)));
     assert!(!next.urgent_admitted());

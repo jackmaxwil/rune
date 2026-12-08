@@ -317,7 +317,7 @@ pub(crate) fn tick_is_fresh(tick_age: Duration, hw_period: Duration, was_coastin
 }
 
 fn permits_paced(
-    last: Option<Instant>,
+    claimed: Option<Instant>,
     last_target: Option<Instant>,
     target: Instant,
     now: Instant,
@@ -330,7 +330,7 @@ fn permits_paced(
     // the next refresh arrives while `last_target` is still in the future. `min_gap` on `target`
     // enforces the refresh-rate cadence (including ambient/thermal caps), while `min_present_gap`
     // (capped at 2 ms, scaling down as `period / 4` above 125 Hz) guards only against duplicate
-    // or burst fires immediately after a present.
+    // or burst fires immediately after the last frame claimed its opportunity.
     const MAX_MIN_PRESENT_GAP: Duration = Duration::from_millis(2);
     let min_present_gap = (period / 4).min(MAX_MIN_PRESENT_GAP);
     let min_gap = if period == hw_period {
@@ -340,11 +340,12 @@ fn permits_paced(
     };
     now < target
         && last_target.is_none_or(|last| target >= last + min_gap)
-        && last.is_none_or(|last| now.saturating_duration_since(last) > min_present_gap)
+        && claimed.is_none_or(|at| now.saturating_duration_since(at) > min_present_gap)
 }
 
 fn opportunity_paced(
     tick: Option<Instant>,
+    claimed: Option<Instant>,
     last: Option<Instant>,
     last_target: Option<Instant>,
     now: Instant,
@@ -352,7 +353,7 @@ fn opportunity_paced(
     hw_period: Duration,
 ) -> Opportunity {
     match tick {
-        Some(target) if permits_paced(last, last_target, target, now, period, hw_period) => Opportunity::Tick(target),
+        Some(target) if permits_paced(claimed, last_target, target, now, period, hw_period) => Opportunity::Tick(target),
         _ if rested(last, last_target, now, period) => Opportunity::Now,
         _ => Opportunity::Wait,
     }
@@ -398,6 +399,9 @@ pub(crate) fn pacing_of(state: Option<LinkState>, failure: Option<i32>, moving: 
 pub(crate) struct DisplayLinkCore {
     state: LinkState,
     last_present: Option<Instant>,
+    /// When the last frame claimed its opportunity: the burst gap is counted from here, since a
+    /// gap counted from the submit refused the next tick after every frame over 6.3 ms at 120 Hz.
+    last_claim: Option<Instant>,
     last_target: Option<Instant>,
     period: Duration,
     capped: bool,
@@ -415,6 +419,7 @@ impl DisplayLinkCore {
         Self {
             state: LinkState::Stopped,
             last_present: None,
+            last_claim: None,
             last_target: None,
             period,
             capped: false,
@@ -605,7 +610,7 @@ impl DisplayLinkCore {
     pub(crate) fn claim(&mut self, tick: Option<Instant>, now: Instant) -> Opportunity {
         let period = self.frame_period_at(now);
         let urgent = self.take_urgent();
-        let next = match opportunity_paced(tick, self.last_present, self.last_target, now, period, self.period) {
+        let next = match opportunity_paced(tick, self.last_claim, self.last_present, self.last_target, now, period, self.period) {
             Opportunity::Tick(target) => {
                 let was_rested = rested(self.last_present, self.last_target, now, self.period);
                 match self.drain.on_tick_opportunity(self.last_target, target, self.period, was_rested, urgent) {
@@ -629,8 +634,9 @@ impl DisplayLinkCore {
         match next {
             Opportunity::Tick(target) => self.last_target = Some(target),
             Opportunity::Now | Opportunity::UrgentNow => self.last_target = Some(now),
-            Opportunity::Wait => {}
+            Opportunity::Wait => return next,
         }
+        self.last_claim = Some(now);
         next
     }
 

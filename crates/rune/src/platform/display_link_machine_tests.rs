@@ -841,6 +841,32 @@ fn heavy_60hz_frames_avoid_30hz_cliff_while_bursts_skip() {
 }
 
 #[test]
+fn frames_well_under_a_refresh_keep_every_120hz_tick_whatever_their_submit_time() {
+    let t0 = crate::time::now();
+    let period = Duration::from_nanos(1_000_000_000 / 120);
+    // Incident: a 7 ms frame ended 1.3 ms before the next tick, which the 2 ms gap from its submit
+    // refused, so the window drew at exactly 60 fps with each frame under a refresh.
+    let mut core = DisplayLinkCore::new(period);
+    let (draws, waits) = drive_stream(&mut core, t0, period, Duration::from_millis(7), 120, 0..120, |_, _, _| {});
+    assert_eq!((draws, waits), (120, 0), "7 ms frames must hold 120 Hz");
+
+    // A loaded Mac wakes the main thread late for one tick and on time for the next: a 4.5 ms
+    // frame claimed 2.5 ms late ends 1.3 ms before the next tick, and that tick still draws.
+    let mut core = DisplayLinkCore::new(period);
+    let _ = core.start();
+    let mut draws = 0;
+    for i in 0..120u32 {
+        let tick = t0 + period * i;
+        let now = tick + if i % 2 == 0 { Duration::from_micros(2_500) } else { Duration::ZERO };
+        if matches!(core.claim(Some(tick + period * 3 / 2), now), Opportunity::Tick(_) | Opportunity::Now) {
+            core.presented(now + Duration::from_micros(4_500));
+            draws += 1;
+        }
+    }
+    assert_eq!(draws, 120, "4.5 ms frames on a jittery main thread must hold 120 Hz");
+}
+
+#[test]
 fn stale_coasting_ticks_are_rejected_while_fresh_and_active_ticks_pass() {
     let p60 = Duration::from_nanos(1_000_000_000 / 60);
     let p120 = Duration::from_nanos(1_000_000_000 / 120);
