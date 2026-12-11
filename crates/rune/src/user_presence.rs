@@ -12,7 +12,12 @@
 //!   `KeyguardManager.createConfirmDeviceCredentialIntent` for device credentials; API 26–27 uses
 //!   `KeyguardManager` for device credentials and returns [`UserPresenceError::Unavailable`] for
 //!   biometric-only requests rather than silently downgrading.
-//! - **Desktop (Windows, macOS, Linux), iOS, web, overlays, and default embedded views**: answer
+//! - **iOS**: LocalAuthentication's `LAContext`, with `LAPolicyDeviceOwnerAuthentication` (Face ID
+//!   or Touch ID, then the passcode) or `LAPolicyDeviceOwnerAuthenticationWithBiometrics` with the
+//!   "Enter Password" button hidden. Face ID needs `NSFaceIDUsageDescription` in the app's
+//!   `Info.plist`; once the user denies Face ID to the app, biometric-only requests answer
+//!   [`UserPresenceError::Unavailable`].
+//! - **Desktop (Windows, macOS, Linux), web, overlays, and default embedded views**: answer
 //!   [`UserPresenceError::Unavailable`] in v1.
 //! - **Headless runs and tests**: keep the request open in `--tree` (`userPresence`) until a
 //!   script's `{"type": "user-presence", "status": …}` / `{"type": "user-presence-cancel"}` or
@@ -143,7 +148,7 @@ impl UserPresenceOptions {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum UserPresenceError {
     /// User-presence verification is unavailable on this platform, OS version, host, overlay,
-    /// hidden window, or hardware (including desktop, iOS, and web in v1).
+    /// hidden window, or hardware (including desktop and web in v1).
     Unavailable,
     /// The device supports user-presence verification, but no biometric or device lock credential
     /// (PIN, pattern, or password) is enrolled for the requested mode.
@@ -300,8 +305,9 @@ impl Tx {
     /// verification or a typed [`UserPresenceError`].
     ///
     /// One request runs at a time per runtime: a second call while one is open answers with
-    /// [`UserPresenceError::Failed`] without disturbing the active prompt. Desktop, iOS, web,
-    /// overlays, and default embedded views answer [`UserPresenceError::Unavailable`] in v1.
+    /// [`UserPresenceError::Failed`] without disturbing the active prompt. Android and iOS ask the
+    /// system; desktop, web, overlays, and default embedded views answer
+    /// [`UserPresenceError::Unavailable`] in v1.
     /// Headless runs expose the request in `--tree` under `"userPresence"` until resolved via
     /// [`Runtime::resolve_user_presence`](crate::Runtime::resolve_user_presence) or a script's
     /// `{"type": "user-presence", "status": …}` event.

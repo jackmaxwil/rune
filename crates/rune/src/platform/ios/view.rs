@@ -53,7 +53,7 @@ pub(super) use selection::{
     handle_shake_choice,
 };
 use step::ActiveModalPicker;
-pub(super) use step::{deliver_file_dialog_answer, step_view_retained};
+pub(super) use step::{deliver_file_dialog_answer, deliver_user_presence, step_view_retained};
 
 #[link(name = "UIKit", kind = "framework")]
 unsafe extern "C" {}
@@ -70,6 +70,8 @@ pub(super) struct ViewInner {
     observers: Vec<Retained<AnyObject>>,
     scroll_top: top::ScrollToTopSentinel,
     active_picker: Option<ActiveModalPicker>,
+    /// The `LAContext` evaluating user-presence request `.0`; releasing it cancels the evaluation.
+    active_presence: Option<(u64, Retained<AnyObject>)>,
     security_scopes: SecurityScopeTracker<SecurityScopedGuard>,
     pub(super) text_sessions: SessionManager,
     pub(super) field_touch: FieldTouchState,
@@ -318,6 +320,7 @@ pub(super) fn create_rune_view(mut app: Box<dyn IosApp>, frame: CGRect) -> Retai
             observers,
             scroll_top,
             active_picker: None,
+            active_presence: None,
             security_scopes: SecurityScopeTracker::default(),
             text_sessions: SessionManager::default(),
             field_touch: FieldTouchState::default(),

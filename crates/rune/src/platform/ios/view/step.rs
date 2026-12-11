@@ -22,10 +22,12 @@ use crate::platform::ios::display_link::WakeSlot;
 use crate::platform::ios::files::{self, ActivePicker, SecurityScopedGuard};
 use crate::platform::ios::machine::{self, Effect, Event};
 use crate::platform::ios::pacing;
+use crate::platform::ios::presence;
 use crate::platform::ios::photos::{self, ActivePhotoPicker};
 use crate::platform::ios::picker::IosModalPick;
 use crate::platform::ios::text::input as text_input_host;
 use crate::platform::ios::text::session::SessionEffect;
+use crate::{UserPresenceOptions, UserPresenceResult};
 
 use super::{ViewCell, ViewInner, cell_ptr, lifecycle, retain_live_view, selection, share, uiview};
 
@@ -61,6 +63,7 @@ impl ActiveModalPicker {
 struct PendingModal {
     pick: Option<(Arc<WakeSlot>, IosModalPick)>,
     share: Option<crate::share::Shown>,
+    presence: Option<(u64, UserPresenceOptions)>,
 }
 
 fn schedule_wake_after(slot: Arc<WakeSlot>, attempt: Attempt, secs: f64) {
@@ -155,6 +158,65 @@ pub(in crate::platform::ios) unsafe fn step_view_retained(
         // SAFETY: `view` is strongly retained on the main thread and `cell.inner` is unborrowed.
         unsafe { share::present(&**view, shown) };
     }
+    if let Some((id, options)) = pending.presence {
+        // SAFETY: `cell` stays alive while `view` is retained on the main thread.
+        let slot = Arc::clone(unsafe { &(*cell).slot });
+        match presence::evaluate(Arc::clone(&slot), id, &options) {
+            Ok(ctx) => {
+                // SAFETY: `cell` remains owned by `view` on the main thread.
+                if let Ok(mut guard) = (unsafe { (*cell).inner.try_borrow_mut() })
+                    && let Some(inner) = guard.as_mut()
+                    && !inner.state.destroyed
+                {
+                    inner.active_presence = Some((id, ctx));
+                } else {
+                    presence::invalidate(&ctx);
+                }
+            }
+            // SAFETY: main thread, and `cell.inner` is unborrowed.
+            Err(err) => unsafe { deliver_user_presence(slot, id, Err(err)) },
+        }
+    }
+}
+
+/// Answers user-presence request `id` and wakes the view so its callback runs next frame.
+///
+/// # Safety
+/// Must run on UIKit's main thread.
+pub(in crate::platform::ios) unsafe fn deliver_user_presence(
+    slot: Arc<WakeSlot>,
+    id: u64,
+    result: UserPresenceResult,
+) {
+    let Some(view) = slot.upgrade() else {
+        return;
+    };
+    // SAFETY: `view` is a strongly retained live `RuneView` on the main thread.
+    let cell = unsafe { cell_ptr(&view) };
+    if cell.is_null() {
+        return;
+    }
+    {
+        // SAFETY: `cell` stays alive while `view` is retained on the main thread.
+        let Ok(mut guard) = (unsafe { (*cell).inner.try_borrow_mut() }) else {
+            // Busy under a nested UIKit run loop: retry once it unwinds, since a dropped answer
+            // would leave the app waiting on a prompt that is gone.
+            main_queue::on_main(move || {
+                // SAFETY: `on_main` runs this closure on UIKit's main thread.
+                unsafe { deliver_user_presence(slot, id, result) };
+            });
+            return;
+        };
+        let Some(inner) = guard.as_mut() else {
+            return;
+        };
+        if inner.active_presence.as_ref().is_some_and(|(p, _)| *p == id) {
+            inner.active_presence = None;
+        }
+        inner.app.answer_user_presence(id, result);
+    }
+    // SAFETY: `view` is strongly retained on the main thread and `cell.inner` is unborrowed.
+    unsafe { step_view_retained(&view, Event::Wake) };
 }
 
 /// Delivers a completed or cancelled iOS document picker outcome back to `RuneView`, storing
@@ -253,6 +315,11 @@ unsafe fn step_view_inner(
             && pending.share.is_none()
         {
             pending.share = Some(s);
+        }
+        if let Some(p) = pick.presence
+            && pending.presence.is_none()
+        {
+            pending.presence = Some(p);
         }
     });
     if !pending_selection_ui.is_empty() {
@@ -484,6 +551,11 @@ unsafe fn run_event(
                         {
                             pending.share = Some(shown);
                         }
+                        if pending.presence.is_none()
+                            && let Some(asked) = inner.app.take_user_presence()
+                        {
+                            pending.presence = Some(asked);
+                        }
                         queue.push_back(Event::FrameDone {
                             animating: frame.animating,
                             wake_after_secs: frame.wake_after_secs,
@@ -511,6 +583,10 @@ unsafe fn run_event(
                     inner.a11y.deactivate();
                     pending.pick = None;
                     pending.share = None;
+                    pending.presence = None;
+                    if let Some((_, ctx)) = inner.active_presence.take() {
+                        presence::invalidate(&ctx);
+                    }
                     if let Some(active) = inner.active_picker.take() {
                         active.dismiss_and_cleanup();
                     }

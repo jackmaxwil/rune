@@ -6,7 +6,8 @@
 //!
 //! The pure lifecycle state machine (`machine`), lifetime/reentrancy and Dynamic Type helpers
 //! (`lifecycle`), `CADisplayLink` target-timestamp pacer and simulator fallback watchdog
-//! (`pacing`), UIKit haptic mapping (`haptics`), hardware keyboard mapper and repeat state
+//! (`pacing`), UIKit haptic mapping (`haptics`), `LAContext` policy and error mapping
+//! (`presence`), hardware keyboard mapper and repeat state
 //! machine (`keys`), URL validation/dispatch helpers (`links`), `UTType`/filter mapping and
 //! security-scope tracking (`picker`), tint conversion (`tint`), touch tracker (`touch`), and
 //! inset/scale/style conversions (`insets`) compile on every test target so foreground/background
@@ -69,6 +70,9 @@ mod photos;
 pub(crate) mod picker;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod picker_tests;
+pub(crate) mod presence;
+#[cfg(test)]
+mod presence_tests;
 #[cfg(target_os = "ios")]
 mod presses;
 pub(crate) mod remote_notification;
