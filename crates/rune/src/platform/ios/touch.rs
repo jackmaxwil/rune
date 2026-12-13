@@ -41,6 +41,12 @@ pub(crate) fn touch_id_from_ptr(ptr: usize) -> u64 {
     ptr as u64
 }
 
+/// Hands a UIKit touch to `rt` in the `UIView`'s points, which are the window's: under
+/// `Cx::zoom(k)` it maps them into the view's points, as a pointer's are, before hit testing.
+pub(crate) fn deliver<S: 'static>(rt: &mut crate::Runtime<S>, id: u64, phase: TouchPhase, x: f32, y: f32, time: f64) {
+    rt.window_touch(id, phase, x, y, time);
+}
+
 /// Sanitizes a UIKit `CGPoint` in logical view points. Rejects non-finite coordinates.
 #[inline]
 pub(crate) fn sanitize_point(x: f32, y: f32) -> Option<(f32, f32)> {

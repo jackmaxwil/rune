@@ -450,7 +450,7 @@ impl<S: 'static> IosApp for BoxedApp<S> {
 
     fn touch(&mut self, id: u64, phase: TouchPhase, x: f32, y: f32, time_secs: f64) {
         if let Some(host) = &mut self.host {
-            host.runtime_mut().touch(id, phase, x, y, time_secs);
+            super::touch::deliver(host.runtime_mut(), id, phase, x, y, time_secs);
         }
     }
 

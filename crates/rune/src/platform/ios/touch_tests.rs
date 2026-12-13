@@ -67,3 +67,20 @@ fn touch_tracker_caps_simultaneous_touches() {
 fn touch_id_preserves_pointer_bits() {
     assert_eq!(touch_id_from_ptr(0x1_0040_2200), 0x1_0040_2200);
 }
+
+#[test]
+fn a_tap_under_zoom_lands_on_the_row_under_the_finger() {
+    use crate::{Cx, El, Env, Runtime, col, el};
+    // Rows 40 view points tall at zoom 1.5 on a 3x screen: row 1 spans UIKit y 60 to 120.
+    fn view(hit: &Vec<usize>, cx: &mut Cx<Vec<usize>>) -> El {
+        let _ = hit;
+        cx.zoom(1.5);
+        col().children((0..6).map(|i| el().key(format!("row{i}")).size(160.0, 40.0).on_press(move |hit: &mut Vec<usize>| hit.push(i))))
+    }
+    let mut rt = Runtime::new(Vec::new(), view, (240.0, 360.0), Env::new(false, 3.0));
+    rt.frame(0.0);
+    deliver(&mut rt, 1, TouchPhase::Started, 75.0, 90.0, 0.0);
+    deliver(&mut rt, 1, TouchPhase::Ended, 75.0, 90.0, 0.05);
+    rt.frame(0.1);
+    assert_eq!(rt.state, vec![1], "a tap at UIKit y 90 is row 1 (view y 60), not row 2 (view y 90)");
+}
