@@ -180,6 +180,20 @@ pub(super) unsafe fn query_text_session<R>(
     inner.text_sessions.active_for(id).map(f)
 }
 
+/// Shows UIKit the change the session `id` held: see [`text::session::SessionManager::commit`].
+pub(super) unsafe fn commit_text_session(view: &AnyObject, id: SessionId) {
+    let cell = unsafe { cell_ptr(view) };
+    if cell.is_null() {
+        return;
+    }
+    let Ok(mut guard) = (unsafe { (*cell).inner.try_borrow_mut() }) else {
+        return;
+    };
+    if let Some(inner) = guard.as_mut() {
+        inner.text_sessions.commit(id);
+    }
+}
+
 pub(super) unsafe fn mutate_text_session(
     view: &Retained<AnyObject>,
     id: SessionId,

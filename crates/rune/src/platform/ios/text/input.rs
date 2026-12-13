@@ -283,14 +283,23 @@ pub(in crate::platform::ios) unsafe fn apply_effects(
                         with_bridge(Retained::as_ptr(&responder).cast_mut(), |b| b.delegate())
                             .flatten()
                     };
-                    if let Some(delegate) = delegate {
+                    if let Some(delegate) = &delegate {
                         unsafe {
-                            let _: () = msg_send![&*delegate, selectionWillChange: &*responder];
-                            let _: () = msg_send![&*delegate, textWillChange: &*responder];
-                            let _: () = msg_send![&*delegate, textDidChange: &*responder];
-                            let _: () = msg_send![&*delegate, selectionDidChange: &*responder];
+                            let _: () = msg_send![&**delegate, selectionWillChange: &*responder];
+                            let _: () = msg_send![&**delegate, textWillChange: &*responder];
                         }
                     }
+                    // Incident: told after the copy changed, UIKit read one selection before and
+                    // after, and set its own back over a ⌘A; the change lands between the calls.
+                    unsafe { crate::platform::ios::view::commit_text_session(view, id) };
+                    if let Some(delegate) = &delegate {
+                        unsafe {
+                            let _: () = msg_send![&**delegate, textDidChange: &*responder];
+                            let _: () = msg_send![&**delegate, selectionDidChange: &*responder];
+                        }
+                    }
+                } else {
+                    unsafe { crate::platform::ios::view::commit_text_session(view, id) };
                 }
             }
         }

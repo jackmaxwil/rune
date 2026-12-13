@@ -91,6 +91,9 @@ pub(crate) struct ActiveSession {
     pub(crate) caret_rect: [f32; 4],
     pub(crate) lines: Vec<FieldLine>,
     dismissed: bool,
+    /// Rune's change not yet shown to UIKit: it takes `doc`'s place between the delegate's
+    /// will-change and did-change calls, so UIKit reads the old state before and the new after.
+    next: Option<TextDoc>,
 }
 
 /// Owns the currently active iOS text-input session (at most one per `RuneView`).
@@ -252,6 +255,7 @@ impl SessionManager {
                     caret_rect: snapshot.caret_rect,
                     lines: snapshot.lines,
                     dismissed: false,
+                    next: None,
                 });
                 out.effects.push(SessionEffect::OpenResponder { id, traits });
             }
@@ -272,19 +276,22 @@ impl SessionManager {
             .preedit
             .as_ref()
             .map(|(s, c)| (s.as_str(), *c));
-        let doc_changed = cur.doc.reconcile(
+        let mut next = cur.next.take().unwrap_or_else(|| cur.doc.clone());
+        let doc_changed = next.reconcile(
             next_traits.single_line,
             snapshot.ime_text.as_ref(),
             preedit_ref,
             snapshot.secure_nonempty,
         );
+        let composing = next.is_composing();
         if doc_changed {
+            cur.next = Some(next);
             out.effects
                 .push(SessionEffect::NotifyDocumentChanged { id: cur.id });
         }
 
         if next_traits != cur.traits {
-            if cur.doc.is_composing() {
+            if composing {
                 cur.pending_traits = Some(next_traits);
             } else {
                 cur.traits = next_traits;
@@ -294,7 +301,7 @@ impl SessionManager {
                     traits: next_traits,
                 });
             }
-        } else if !cur.doc.is_composing()
+        } else if !composing
             && let Some(pending) = cur.pending_traits.take()
             && pending != cur.traits
         {
@@ -336,6 +343,9 @@ impl SessionManager {
         F: FnOnce(&mut TextDoc) -> Vec<KeyboardEdit>,
     {
         let cur = self.active.as_mut().filter(|s| s.id == id)?;
+        if let Some(next) = cur.next.take() {
+            cur.doc = next;
+        }
         let edits = f(&mut cur.doc);
         let reload_traits = if !cur.doc.is_composing()
             && let Some(pending) = cur.pending_traits.take()
@@ -351,6 +361,16 @@ impl SessionManager {
             edits,
             reload_traits,
         })
+    }
+
+    /// Shows UIKit the change [`SessionManager::sync`] held for `id`, between its delegate's
+    /// will-change and did-change calls.
+    pub(crate) fn commit(&mut self, id: SessionId) {
+        if let Some(cur) = self.active.as_mut().filter(|s| s.id == id)
+            && let Some(next) = cur.next.take()
+        {
+            cur.doc = next;
+        }
     }
 
     /// Called when UIKit resigns first responder on `id` externally (for example iPad Hide

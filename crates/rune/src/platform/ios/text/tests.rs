@@ -854,3 +854,21 @@ fn race_11_field_ime_is_not_hijacked_by_dangling_app_composition() {
         h.rt.state.ime_log
     );
 }
+/// Dies with ⌘A's selection undone by UIKit: told of an app-side change only after the shadow
+/// copy already held it, UIKit read the same selection before and after, and set back its own.
+#[test]
+fn an_app_side_change_is_shown_to_uikit_only_between_its_will_and_did_calls() {
+    let mut h = IosHarness::new(TwoFieldState::default(), two_field_view);
+    h.focus_key("a");
+    let id = h.active_id().unwrap();
+    h.send_on(id, |d| d.insert_text("ab"));
+    h.step();
+    let mods = crate::Mods { cmd: true, logo: true, ..crate::Mods::default() };
+    h.rt.key(KeyEvent { key: Key::Command('a'), mods });
+    let fx = h.step();
+    assert!(fx.contains(&SessionEffect::NotifyDocumentChanged { id }), "{fx:?}");
+    let shown = |h: &IosHarness<TwoFieldState>| h.sessions.active().map(|s| s.doc.selected_range_utf16());
+    assert_eq!(shown(&h), Some((2, 2)), "before selectionWillChange: the old caret");
+    h.sessions.commit(id);
+    assert_eq!(shown(&h), Some((0, 2)), "after it: the whole draft");
+}
