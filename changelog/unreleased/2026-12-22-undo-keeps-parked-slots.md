@@ -1,0 +1,1 @@
+- **Undoing a commit no longer forgets parked nodes.** The undo cleared the padding of the tree's last bitmap word in the parked bitmap even where that bitmap was shorter, dropping parked slots from an earlier word: debug builds stopped with "dead slot has non-empty topo".

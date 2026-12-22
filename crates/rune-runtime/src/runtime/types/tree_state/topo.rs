@@ -1271,6 +1271,40 @@ mod tests {
         assert_eq!(tree.built_id_at(1), Some(NodeId(0)));
     }
 
+    /// `parked_bits` keeps the length the tree had when it parked. With one word of it and a tree
+    /// grown to `64 * k + 2` slots, clearing the tree's padding cleared parked slots 2 and up.
+    #[test]
+    fn rollback_undo_keeps_parked_slots_in_a_word_before_the_trees_last() {
+        let mut tree = TreeState::new();
+        let mut undo = crate::runtime::types::CommitUndo::default();
+        let mut delta = crate::runtime::types::CommitDelta::default();
+        let grow = |tree: &mut TreeState, undo: &mut _, delta: &mut _, slots: std::ops::Range<usize>| {
+            for s in slots {
+                let n = named_node(tree, 100 + s as u64, &format!("r/n{s}"));
+                tree.insert_slot(s, n, None, undo, delta);
+                if s > 0 {
+                    tree.attach_child_tail(if s == 6 { 5 } else { 0 }, s, undo, delta);
+                }
+            }
+        };
+        grow(&mut tree, &mut undo, &mut delta, 0..10);
+        tree.set_root_slot(Some(0));
+        tree.save_commit_scalars(&mut undo);
+        tree.stage_park_subtree(&[5], &[5, 6], &mut undo, &mut delta);
+        tree.parked_node_mut(5).set_parent(None);
+        grow(&mut tree, &mut undo, &mut delta, 10..66);
+        tree.mark_topo_synced();
+        undo.clear();
+        delta.clear();
+        tree.note_built();
+        assert_eq!((tree.slot_cap(), tree.parked_count()), (66, 2));
+
+        tree.save_commit_scalars(&mut undo);
+        tree.rollback_undo(&mut undo);
+        assert!(tree.is_parked(5) && tree.is_parked(6), "the parked slots stay parked");
+        assert_eq!(tree.parked_count(), 2);
+    }
+
     #[test]
     fn rollback_undo_restores_parked_staged_unparked_exiting_and_overwritten() {
         let mut tree = TreeState::new();
