@@ -7,7 +7,7 @@
 //! eliminating the background `CVDisplayLink` thread and duplicate second link on 120 Hz panels.
 //!
 //! When an active unified link is uncapped at `<= 60.5 Hz` (60 Hz panels) or capped in the 60 Hz
-//! band (Low Power Mode, `ThermalState::Fair` unsteered, or `ThermalState::Serious` steered),
+//! band (Low Power Mode, or `ThermalState::Serious` steered),
 //! `preferredFrameRateRange` resets to `CAFrameRateRangeDefault` (`{0, 0, 0}`) while the link stays
 //! unpaused to pace frames. When an explicit sub-60 Hz cap is active (`ambient_fps`,
 //! `unfocused_fps`, `ThermalState::Serious` 30 Hz ambient, or `ThermalState::Critical` 30 Hz

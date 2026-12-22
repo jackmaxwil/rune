@@ -203,11 +203,14 @@ fn display_link_core_cap_period_integrates_power_thermal_and_steering() {
     assert_eq!(desired_from_core(&core, p120, Some(120.0), t0), None);
     core.set_capped(false);
 
-    // Thermal::Fair allows 120 Hz while steered, drops to DEFAULT (60 Hz) once idle steering expires.
+    // Thermal::Fair keeps 120 Hz while steered and once idle steering expires.
     core.set_thermal(ThermalState::Fair);
     assert_eq!(desired_from_core(&core, p120, Some(120.0), t0), Some(range(80.0, 120.0, 120.0)));
     let after_idle = t0 + STEERED_IDLE + Duration::from_millis(1);
-    assert_eq!(desired_from_core(&core, p120, Some(120.0), after_idle), None);
+    assert_eq!(
+        desired_from_core(&core, p120, Some(120.0), after_idle),
+        Some(range(80.0, 120.0, 120.0)),
+    );
 
     // Thermal::Serious caps steered to 60 Hz (DEFAULT) and unsteered to hardware 30 Hz.
     core.note_input(after_idle);

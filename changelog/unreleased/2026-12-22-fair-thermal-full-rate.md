@@ -1,0 +1,1 @@
+- **macOS pacing: `ThermalState::Fair` no longer caps unsteered motion.** A busy Mac reports `Fair` for hours, and every streaming answer and animation drew at 60 Hz on a 120 Hz display. `Serious` and `Critical` still step down.
