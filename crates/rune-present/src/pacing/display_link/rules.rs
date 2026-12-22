@@ -173,7 +173,9 @@ pub(super) fn permits_paced_with_reason(
     let tick_advancing = last_tick.is_some_and(|(claimed_at, orig_target)| {
         target >= orig_target
             && target.saturating_duration_since(orig_target) >= min_gap
-            && now.saturating_duration_since(claimed_at) >= min_gap
+            // From the claim, not a refresh later: a tick claimed late by a loaded main thread
+            // put the next one under `min_gap` and lost it, halving 120 Hz to 60.
+            && now.saturating_duration_since(claimed_at) > min_present_gap
     });
     if !last.is_none_or(|last| {
         now.saturating_duration_since(last) > min_present_gap || (tick_advancing && now > last)

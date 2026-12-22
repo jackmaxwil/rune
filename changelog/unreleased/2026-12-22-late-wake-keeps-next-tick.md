@@ -1,0 +1,1 @@
+- **macOS pacing: a frame claimed late no longer costs the next tick.** The submit-gap exemption for an advancing tick asked for three quarters of a refresh since the last claim, so a 4.5 ms frame whose wake ran 2.5 ms late at 120 Hz lost the following refresh. It now asks for the minimum present gap, counted from the claim.
