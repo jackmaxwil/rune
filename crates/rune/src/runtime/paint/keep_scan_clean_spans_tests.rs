@@ -869,3 +869,39 @@ fn fast_clean_own_runs_with_sparse_active_growth_and_matches_fresh() {
         }
     }
 }
+
+/// Two virtual lists whose later-mounted one comes first in the tree: their slots then come in
+/// tree order, not slot order, and a clean span ran over the second as if it were a plain node.
+#[test]
+fn a_virtual_list_mounted_above_an_older_one_keeps_its_own_paint_key() {
+    fn list(key: &'static str) -> El {
+        let rows = col().key(format!("{key}.rows")).w_full().growth(crate::GrowthSpec::default()).virtual_rows(
+            200,
+            20.0,
+            |_: &bool, i| std::borrow::Cow::Owned(format!("row{i}")),
+            |_: &bool, i| text(format!("Row {i}")).h(20.0),
+        );
+        col().key(key).w_full().h(100.0).scroll(crate::ScrollSpec::default()).child(rows)
+    }
+    let mut rt = Runtime::new(
+        false,
+        |both: &bool, _: &mut Cx<bool>| -> El {
+            col().size(200.0, 300.0).children(both.then(|| list("new"))).child(list("old"))
+        },
+        (200.0, 300.0),
+        Env::new(true, 1.0),
+    );
+    for _ in 0..40 {
+        rt.frame(1.0 / 60.0);
+    }
+    rt.update(|both, _| *both = true);
+    for _ in 0..40 {
+        rt.frame(1.0 / 60.0);
+    }
+    assert!(node_idx(&rt, "new.rows") > node_idx(&rt, "old.rows"), "the list first in the tree has the later slot");
+    for _ in 0..3 {
+        rt.wheel(100.0, 50.0, -6.0);
+        rt.frame(1.0 / 60.0);
+    }
+    assert!(rt.core().paint.keep.or_init().last_clean_span_fast, "the frames took the clean-span path");
+}

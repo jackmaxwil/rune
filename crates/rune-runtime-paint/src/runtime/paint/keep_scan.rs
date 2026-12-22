@@ -640,6 +640,8 @@ use super::topo::FIT_MASK;
         k.prev_any_screen_box = false;
         for i in crate::runtime::paint::helpers::iter_all_slots(tree) { update_node(k, i); }
     }
+    // The slots come in tree order; `clamp_clean_chunk_end` walks this list in slot order.
+    k.virtual_list_nodes.sort_unstable();
     k.subtree_unfit.clear();
     let mut rev = crate::runtime::paint::helpers::RevAllSlots::new(tree);
     while let Some(i) = rev.next(tree) {

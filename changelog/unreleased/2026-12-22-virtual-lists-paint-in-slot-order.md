@@ -1,0 +1,1 @@
+- **A virtual list mounted above an older one repaints correctly.** The clean-span repaint shortcut walked a window's virtual lists as if sorted by slot, but they were gathered in tree order, so a list mounted later and drawn earlier was treated as a plain node: debug builds stopped with "clean span own mismatch".
