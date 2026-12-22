@@ -134,9 +134,25 @@ pub(crate) struct ActiveSession {
     lines_lazy: Option<LazyFieldLines>,
     lines_reuse: Option<(FieldLinesStamp, Box<[u8]>)>,
     responder: ResponderState,
+    /// Rune's change not yet shown to UIKit: it takes `doc`'s place between the delegate's
+    /// will-change and did-change calls, so UIKit reads the old state before and the new after.
+    next: Option<TextDoc>,
 }
 
 impl ActiveSession {
+    /// Lets the change held for UIKit take the document's place.
+    fn land(&mut self) {
+        if let Some(next) = self.next.take() {
+            self.doc = next;
+        }
+    }
+
+    /// The document with any change UIKit has not been shown yet.
+    #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+    pub(crate) fn latest(&self) -> &TextDoc {
+        self.next.as_ref().unwrap_or(&self.doc)
+    }
+
     fn reuse_ref(&self) -> Option<(FieldLinesStamp, &[u8])> {
         if let Some(lazy) = &self.lines_lazy {
             Some((lazy.stamp(), lazy.content_bytes()))
@@ -489,6 +505,7 @@ impl SessionManager {
                     lines_lazy,
                     lines_reuse,
                     responder: ResponderState::Active,
+                    next: None,
                 });
                 out.effects.push(SessionEffect::OpenResponder { id, traits });
             }
@@ -527,6 +544,8 @@ impl SessionManager {
             .preedit
             .as_ref()
             .map(|(s, c)| (s.as_str(), *c));
+        let (shown, held) = (cur.doc.clone(), cur.next.is_some());
+        cur.land();
         let reconciled = cur.doc.reconcile(
             next_traits.single_line,
             next_traits.return_inserts_newline,
@@ -538,7 +557,8 @@ impl SessionManager {
         // never shift out from under an open IME session (matching `pending_traits` below).
         let sentinel_changed =
             !cur.doc.is_composing() && cur.doc.set_delete_sentinel(next_traits.delete_sentinel);
-        if reconciled || sentinel_changed {
+        let changed = held || reconciled || sentinel_changed;
+        if changed {
             out.effects
                 .push(SessionEffect::NotifyDocumentChanged { id: cur.id });
         }
@@ -579,6 +599,10 @@ impl SessionManager {
             cur.pending_traits = None;
         }
 
+        if changed {
+            cur.next = Some(std::mem::replace(&mut cur.doc, shown));
+        }
+
         if cur.responder != ResponderState::Active && snapshot.field_tap {
             cur.responder = ResponderState::Active;
             out.effects
@@ -613,6 +637,7 @@ impl SessionManager {
         F: FnOnce(&mut TextDoc) -> Vec<KeyboardEdit>,
     {
         let cur = self.active.as_mut().filter(|s| s.id == id)?;
+        cur.land();
         let edits = f(&mut cur.doc);
         let mut notify_document_changed = false;
         let reload_traits = if !cur.doc.is_composing()
@@ -633,6 +658,15 @@ impl SessionManager {
         })
     }
 
+    /// Shows UIKit the change [`SessionManager::sync`] held for `id`, between its delegate's
+    /// will-change and did-change calls.
+    #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+    pub(crate) fn commit(&mut self, id: SessionId) {
+        if let Some(cur) = self.active.as_mut().filter(|s| s.id == id) {
+            cur.land();
+        }
+    }
+
     /// Called when UIKit resigns first responder on `id` externally (for example iPad Hide
     /// Keyboard or focus moving to a sibling native SwiftUI text field) or after
     /// [`SessionEffect::DismissResponder`].
@@ -646,6 +680,7 @@ impl SessionManager {
         }
         cur.responder = ResponderState::Dismissed;
         // Clear any local marked range because `Action::KeyboardClosed` will commit/cancel it.
+        cur.land();
         cur.doc.clear_marked();
         Some(cur.target.clone())
     }
@@ -659,6 +694,7 @@ impl SessionManager {
             return None;
         }
         cur.responder = ResponderState::Dismissing;
+        cur.land();
         cur.doc.clear_marked();
         Some(SessionEffect::DismissResponder { id: cur.id })
     }

@@ -552,7 +552,7 @@ pub(in crate::platform::ios) unsafe fn apply_effects(
                 if has_wt {
                     let current_rev = slot.upgrade().and_then(|v| {
                         // SAFETY: `v` is a strongly retained live `RuneView` on the main thread.
-                        unsafe { query_text_session(&v, id, |s| s.doc.text_revision()) }
+                        unsafe { query_text_session(&v, id, |s| s.latest().text_revision()) }
                     });
                     // SAFETY: main thread with no `cell.inner` or `host_cell` borrow held.
                     unsafe { invalidate_stale_writing_tools(host_cell, id, current_rev) };
@@ -571,16 +571,25 @@ pub(in crate::platform::ios) unsafe fn apply_effects(
                         with_bridge(responder.as_ptr(), |b| b.delegate())
                             .flatten()
                     };
-                    if let Some(delegate) = delegate {
+                    if let Some(delegate) = &delegate {
                         unsafe {
                             let _: () =
-                                msg_send![&*delegate, selectionWillChange: responder.as_ptr()];
-                            let _: () = msg_send![&*delegate, textWillChange: responder.as_ptr()];
-                            let _: () = msg_send![&*delegate, textDidChange: responder.as_ptr()];
-                            let _: () =
-                                msg_send![&*delegate, selectionDidChange: responder.as_ptr()];
+                                msg_send![&**delegate, selectionWillChange: responder.as_ptr()];
+                            let _: () = msg_send![&**delegate, textWillChange: responder.as_ptr()];
                         }
                     }
+                    // Told after the copy changed, UIKit read one selection before and after,
+                    // and set its own back over a ⌘A; the change lands between the calls.
+                    unsafe { crate::platform::ios::view::commit_text_session(view, id) };
+                    if let Some(delegate) = &delegate {
+                        unsafe {
+                            let _: () = msg_send![&**delegate, textDidChange: responder.as_ptr()];
+                            let _: () =
+                                msg_send![&**delegate, selectionDidChange: responder.as_ptr()];
+                        }
+                    }
+                } else {
+                    unsafe { crate::platform::ios::view::commit_text_session(view, id) };
                 }
             }
         }

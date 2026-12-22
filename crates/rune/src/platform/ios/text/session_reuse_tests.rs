@@ -92,6 +92,7 @@ fn sync_reusing<S: 'static>(rt: &mut Runtime<S>, mgr: &mut SessionManager) -> (b
     let snap = sample_runtime_for(rt.core_mut(), mgr.active());
     let reused = snap.reused_lines();
     let out = mgr.sync(snap);
+    super::tests::land(mgr, &out.effects);
     (reused, out)
 }
 

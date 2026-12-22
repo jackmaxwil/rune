@@ -1,0 +1,1 @@
+- **iOS text: an app-side change reaches UIKit between its will-change and did-change calls.** The session's document already held the new selection when `selectionWillChange` was sent, so UIKit read the same state before and after and put its own caret back over a hardware ⌘A.

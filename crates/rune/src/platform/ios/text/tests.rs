@@ -369,6 +369,15 @@ fn two_field_view(s: &TwoFieldState, _cx: &mut Cx<TwoFieldState>) -> El {
     root
 }
 
+/// Shows UIKit the changes `effects` announce, as the host does between will and did.
+pub(super) fn land(sessions: &mut SessionManager, effects: &[SessionEffect]) {
+    for effect in effects {
+        if let SessionEffect::NotifyDocumentChanged { id } = effect {
+            sessions.commit(*id);
+        }
+    }
+}
+
 struct IosHarness<S: 'static> {
     rt: Runtime<S>,
     sessions: SessionManager,
@@ -399,7 +408,15 @@ impl<S: 'static> IosHarness<S> {
         h
     }
 
+    /// One frame, then the document change its effects ask for, as `text::input` applies them.
     fn step(&mut self) -> Vec<SessionEffect> {
+        let effects = self.step_held();
+        land(&mut self.sessions, &effects);
+        effects
+    }
+
+    /// One frame, up to the delegate's will-change call.
+    fn step_held(&mut self) -> Vec<SessionEffect> {
         self.rt.frame(1.0 / 60.0);
         let snap = sample_runtime(self.rt.core_mut());
         let out = self.sessions.sync(snap);
@@ -927,4 +944,23 @@ fn race_12_terminal_caret_resign_while_idle_notifies_app_and_retap_reopens() {
     let detached = h.sessions.close_all();
     assert_eq!(detached.closed_target, None);
     assert_eq!(detached.effects, vec![SessionEffect::RetireResponder { id: id2, resign: false }]);
+}
+
+/// Dies with ⌘A's selection undone by UIKit: told of an app-side change only after the shadow
+/// copy already held it, UIKit read the same selection before and after, and set back its own.
+#[test]
+fn an_app_side_change_is_shown_to_uikit_only_between_its_will_and_did_calls() {
+    let mut h = IosHarness::new(TwoFieldState::default(), two_field_view);
+    h.focus_key("a");
+    let id = h.active_id().unwrap();
+    h.send_on(id, |d| d.insert_text("ab"));
+    h.step();
+    let mods = crate::Mods { cmd: true, logo: true, ..crate::Mods::default() };
+    h.rt.key(KeyEvent { key: Key::Command('a'), mods });
+    let fx = h.step_held();
+    assert!(fx.contains(&SessionEffect::NotifyDocumentChanged { id }), "{fx:?}");
+    let shown = |h: &IosHarness<TwoFieldState>| h.sessions.active().map(|s| s.doc.selected_range_utf16());
+    assert_eq!(shown(&h), Some((2, 2)), "before selectionWillChange: the old caret");
+    h.sessions.commit(id);
+    assert_eq!(shown(&h), Some((0, 2)), "after it: the whole draft");
 }

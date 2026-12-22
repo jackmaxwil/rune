@@ -643,6 +643,7 @@ impl TermHarness {
         if let Some(closed) = out.closed_target {
             self.rt.core_mut().queue_keyboard_closed(closed);
         }
+        super::tests::land(&mut self.sessions, &out.effects);
         out.effects
     }
 
