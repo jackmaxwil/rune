@@ -277,3 +277,21 @@ fn plain_text_keeps_text_quads_fast_path_with_zero_overhead() {
     rt.frame(2.0 / 60.0);
     assert!(rt.paint.quads_copied() > copies, "plain text must continue using TextQuads copy cache");
 }
+
+#[test]
+fn an_inherited_text_shadow_reaches_every_text_without_one_of_its_own() {
+    let own = TextShadow::new(1.0, 1.0, 0.0, RED);
+    let given = [TextShadow::new(0.0, 0.0, 1.0, Color::BLACK), TextShadow::new(0.0, 0.0, 6.0, Color::BLACK)];
+    let tree = el()
+        .child(text("plain"))
+        .child(el().child(text("nested")))
+        .child(text("styled").text_shadows([own]))
+        .child(text("dark").color(Color::BLACK))
+        .inherit_text_shadows(given);
+    let shadows = |e: &El| e.text.as_ref().unwrap().cold.text_shadows.clone();
+    assert!(tree.text.is_none());
+    assert_eq!(shadows(&tree.children[0]), given.to_vec());
+    assert_eq!(shadows(&tree.children[1].children[0]), given.to_vec());
+    assert_eq!(shadows(&tree.children[2]), vec![own]);
+    assert!(shadows(&tree.children[3]).is_empty(), "a dark halo smudged dark words");
+}

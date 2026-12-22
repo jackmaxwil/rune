@@ -1,0 +1,1 @@
+- **`El::inherit_text_shadows`: one shadow for a subtree's words, as CSS `text-shadow` inherits.** Texts with a shadow of their own keep it, and texts under 3:1 from the shadow's colour take none.
