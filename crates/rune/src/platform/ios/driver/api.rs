@@ -175,6 +175,8 @@ pub(in crate::platform::ios) trait IosApp {
     fn take_share(&mut self, waker: Waker) -> Option<crate::share::Shown>;
     fn take_look_up(&mut self) -> Option<crate::LookUpRequest>;
     fn cancel_shares(&mut self);
+    fn take_user_presence(&mut self) -> Option<(u64, crate::UserPresenceOptions)>;
+    fn answer_user_presence(&mut self, id: u64, result: crate::UserPresenceResult);
     fn current_system_chrome(&self) -> crate::SystemChrome;
     fn take_system_chrome_change(&mut self) -> Option<crate::SystemChrome>;
     fn take_inspect_socket(&mut self) -> Option<String>;

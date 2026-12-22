@@ -355,6 +355,7 @@ impl IosApp for BoxedApp {
             rt.set_wide_color_depth(self.surface_config.wide_color_depth);
             picker::enable_host_file_dialogs(rt);
             rt.host.share_sheets = true;
+            rt.host.user_presence_host = true;
         }
         self.state.set_live_visible(visible);
         self.state.window_focus(active);
@@ -683,6 +684,9 @@ impl IosApp for BoxedApp {
         self.pending_system_chrome.take()
     }
 
+    fn take_user_presence(&mut self) -> Option<(u64, crate::UserPresenceOptions)> { self.state.core_mut()?.take_user_presence() }
+    fn answer_user_presence(&mut self, id: u64, result: crate::UserPresenceResult) { if let Some(rt) = self.state.core_mut() { rt.answer_user_presence(id, result); } }
+
     fn shutdown(&mut self) {
         self.menus = None;
         self.incoming = Listeners::default();
@@ -690,6 +694,7 @@ impl IosApp for BoxedApp {
         self.cancel_frame_captures(crate::CaptureError::WindowClosed);
         self.cancel_file_dialogs();
         self.cancel_shares();
+        self.state.with_driver(&mut |rt, app| rt.cancel_user_presence(app));
         self.will_terminate();
         self.detach_layer();
         self.ready_notified = false;

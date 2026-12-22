@@ -314,7 +314,7 @@ fn non_android_hosts_overlays_and_default_embedded_views_return_unavailable() {
     ov.frame(1.0 / 60.0);
     assert_eq!(ov.state.answers, vec![Err(UserPresenceError::Unavailable)]);
 
-    // 3. Default embedded host (including iOS in v1): user_presence_host == false -> Unavailable.
+    // 3. Default embedded host: user_presence_host == false -> Unavailable.
     let mut emb = new_rt();
     emb.update(|_, tx| {
         tx.request_user_presence(UserPresenceOptions::new("iOS"), |s: &mut Vault, res, _| {

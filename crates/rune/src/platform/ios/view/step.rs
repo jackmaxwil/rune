@@ -31,7 +31,7 @@ use crate::platform::ios::wake_timer::{
 
 use super::{
     ViewCell, ViewInner, cell_ptr, context_menu, drag_drop, inspect, large_content, lifecycle,
-    lookup, pointer, retain_live_view, selection, share, trackpad, uiview,
+    lookup, pointer, presence, retain_live_view, selection, share, trackpad, uiview,
 };
 
 pub(super) enum ActiveModalPicker {
@@ -67,6 +67,7 @@ struct PendingModal {
     pick: Option<(Arc<WakeSlot>, IosModalPick)>,
     share: Option<crate::share::Shown>,
     look_up: Option<crate::LookUpRequest>,
+    presence: Option<(u64, crate::UserPresenceOptions)>,
 }
 
 fn schedule_wake_after(
@@ -168,6 +169,8 @@ pub(in crate::platform::ios) unsafe fn step_view_retained(
         // SAFETY: `view` is strongly retained on the main thread and `cell.inner` is unborrowed.
         unsafe { lookup::present(&**view, req) };
     }
+    // SAFETY: `view` is strongly retained on the main thread and `cell.inner` is unborrowed.
+    unsafe { presence::ask(view, pending.presence) };
 }
 
 /// Delivers a completed or cancelled iOS document picker outcome back to `RuneView`, storing
@@ -285,6 +288,7 @@ unsafe fn step_view_inner(view: &AnyObject, cell: &ViewCell, event: Event) -> Pe
         {
             pending.look_up = Some(lu);
         }
+        pending.presence = pending.presence.take().or(pick.presence);
         suppress_option_ime = Some(inner.state.is_option_as_alt_held());
         true
     });
@@ -716,6 +720,7 @@ unsafe fn run_event(
                         {
                             pending.look_up = Some(req);
                         }
+                        pending.presence = pending.presence.take().or_else(|| inner.app.take_user_presence());
                         inspect::pump(inner, slot, &mut queue, true);
                         queue.push_back(Event::FrameDone {
                             animating: frame.animating,
@@ -764,6 +769,8 @@ unsafe fn run_event(
                     pending.pick = None;
                     pending.share = None;
                     pending.look_up = None;
+                    pending.presence = None;
+                    presence::end(inner);
                     if let Some(active) = inner.active_picker.take() {
                         active.dismiss_and_cleanup();
                     }

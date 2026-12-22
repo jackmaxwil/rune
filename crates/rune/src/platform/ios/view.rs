@@ -42,6 +42,7 @@ mod large_content;
 mod lifecycle;
 mod lookup;
 mod pointer;
+mod presence;
 mod scale;
 #[cfg(test)]
 mod scale_tests;
@@ -67,6 +68,7 @@ pub(super) use selection::{
     handle_floating_cursor_begin, handle_floating_cursor_end, handle_floating_cursor_update,
     handle_motion_ended, handle_shake_choice,
 };
+pub(super) use presence::deliver_user_presence;
 use step::ActiveModalPicker;
 pub(super) use step::{deliver_file_dialog_answer, step_view_retained};
 
@@ -89,6 +91,8 @@ pub(super) struct ViewInner {
     network_monitor: Option<crate::platform::network::apple::AppleNetworkWatch>,
     scroll_top: top::ScrollToTopSentinel,
     active_picker: Option<ActiveModalPicker>,
+    /// The `LAContext` evaluating user-presence request `.0`; releasing it cancels the evaluation.
+    active_presence: Option<(u64, Retained<AnyObject>)>,
     security_scopes: SecurityScopeTracker<SecurityScopedGuard>,
     pub(super) text_sessions: SessionManager,
     pub(super) field_touch: FieldTouchState,
@@ -426,6 +430,7 @@ pub(super) fn create_rune_view(mut app: Box<dyn IosApp>, frame: CGRect) -> Retai
             network_monitor,
             scroll_top,
             active_picker: None,
+            active_presence: None,
             security_scopes: SecurityScopeTracker::default(),
             text_sessions: SessionManager::default(),
             field_touch: FieldTouchState::default(),
