@@ -567,6 +567,29 @@ impl El {
         }
         self
     }
+    /// Gives `shadows` to every text element already in this subtree that has no shadow of
+    /// its own and whose colour stands at least 3:1 from the first shadow's, as CSS
+    /// `text-shadow` inherits: a backdrop sets one halo for its words, and dark words on a light
+    /// button are not smudged by a dark halo. Children added afterwards, and
+    /// [`memo`](crate::memo) subtrees, are not reached.
+    pub fn inherit_text_shadows(mut self, shadows: impl IntoIterator<Item = text_spec::TextShadow>) -> Self {
+        let shadows: Vec<text_spec::TextShadow> = shadows.into_iter().collect();
+        let Some(halo) = shadows.first().map(|s| s.color.luminance()) else { return self };
+        let stands = |c: Color| (c.luminance().max(halo) + 0.05) / (c.luminance().min(halo) + 0.05) >= 3.0;
+        let mut stack: Vec<&mut El> = vec![&mut self];
+        while let Some(el) = stack.pop() {
+            let fits = el.text.as_ref().is_some_and(|t| {
+                stands(t.color) && t.cold.get().is_none_or(|c| c.text_shadows.is_empty())
+            });
+            if fits {
+                for shadow in &shadows {
+                    el.add_text_shadow(*shadow);
+                }
+            }
+            stack.extend(el.children.iter_mut());
+        }
+        self
+    }
     /// Removes all glyph drop shadows added via [`El::text_shadow`] or [`El::text_shadows`].
     #[inline]
     pub fn clear_text_shadows(&mut self) -> &mut Self {
