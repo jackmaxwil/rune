@@ -112,6 +112,9 @@ impl TitlebarPress {
     /// The host's titlebar double-click toggle finished at runtime clock time `until`.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     ToggleEnd { until: f64 },
+    /// The window moved: a press that dragged it carried the pointer along, so the next press
+    /// lands on the same window point but elsewhere on screen, and is never its second.
+    Moved,
 }
 
 /// What a press or deferred drag motion asks the window for: the shell starts a native drag
@@ -285,6 +288,10 @@ fn keep_secondary(state: &TitlebarPress, pair: Option<Pair>) -> TitlebarPress {
                 _ => until,
             };
             *state = TitlebarPress::Settled { until };
+            Effects::none()
+        }
+        Event::Moved => {
+            *state = keep_secondary(state, None);
             Effects::none()
         }
     }

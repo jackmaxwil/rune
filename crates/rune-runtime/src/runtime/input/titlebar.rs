@@ -195,6 +195,10 @@ impl Titlebar {
         self.act(Event::Clear);
     }
 
+    #[doc(hidden)] pub fn moved(&mut self) {
+        self.act(Event::Moved);
+    }
+
     /// Steps the press and hands its request to the host, where the shell takes it in that press.
     #[doc(hidden)] pub fn act(&mut self, event: Event) {
         for request in step(&mut self.press, event) {

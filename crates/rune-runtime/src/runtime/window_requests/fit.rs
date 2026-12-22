@@ -22,6 +22,7 @@ impl HostState {
     #[doc(hidden)] pub fn set_window_origin(&mut self, origin: (f32, f32)) -> bool {
         if !origin.0.is_finite() || !origin.1.is_finite() || self.window_origin == origin { return false; }
         self.window_origin = origin;
+        self.titlebar.moved();
         true
     }
 }

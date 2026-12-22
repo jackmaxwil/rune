@@ -1,0 +1,1 @@
+- **Titlebar: a press after the window moved starts a new drag.** A press that dragged the window carried the pointer along, so a second stroke within the double-click interval landed on the same window point and zoomed the window. Any window move now drops the pending pair; two presses in place still take the double-click action.
