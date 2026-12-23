@@ -1,5 +1,5 @@
 use super::touch_machine::{
-    FLING_BOOST_MIN_VEL, FLING_BOOST_WINDOW_SECS, MAX_FLING_VELOCITY, PanOrigin,
+    FLING_BOOST_MIN_VEL, FLING_BOOST_WINDOW_SECS, MAX_BOOSTED_VELOCITY, MAX_FLING_VELOCITY, PanOrigin,
     TOUCH_MIN_FLING_VEL,
 };
 use super::*;
@@ -117,7 +117,7 @@ fn catch_coasting_viewport_and_drag_past_slop_enters_pan_and_scrolls() {
 
 #[test]
 fn rapid_sequential_same_direction_fling_boosts_vertical_horizontal_ltr_and_rtl() {
-    // 1. Vertical rapid same-direction fling boosts by +0.5 * caught_vel and clamps at 8000 pt/s.
+    // 1. Vertical rapid same-direction fling boosts by caught_vel, past one fling's 8000 pt/s.
     let mut rt_base = boost_rig();
     let list_base = node_id(&rt_base, "list");
     fling_y(&mut rt_base, 1, 120.0, 220.0, -100.0, 0.0);
@@ -134,16 +134,16 @@ fn rapid_sequential_same_direction_fling_boosts_vertical_horizontal_ltr_and_rtl(
 
     fling_y(&mut rt, 2, 120.0, 220.0, -100.0, 0.10);
     let boosted = rt.scroll.scrolls[&list].coast();
-    let expected = base_vel + caught_v * 0.5;
+    let expected = base_vel + caught_v;
     assert!(
         (boosted - expected).abs() < 2.0,
         "rapid vertical fling must boost: expected ~{expected}, got {boosted}"
     );
 
-    // Clamp at MAX_FLING_VELOCITY (8000 pt/s) on extreme chained flings.
+    // Chained flings pass one fling's limit and clamp at MAX_BOOSTED_VELOCITY.
     {
         let st = rt.scroll.scrolls.get_mut(&list).unwrap();
-        st.mode = st.mode.to_momentum(7000.0);
+        st.mode = st.mode.to_momentum(20_000.0);
     }
     *rt.pointer.touch_scroll_mut() = Some(scroll_touch::TouchScroll::Coasting {
         id: list,
@@ -151,8 +151,14 @@ fn rapid_sequential_same_direction_fling_boosts_vertical_horizontal_ltr_and_rtl(
         touch_origin: true,
         curve: scroll_touch::StretchCurve::Touch,
     });
-    fling_y(&mut rt, 3, 120.0, 260.0, -240.0, 0.20); // -6000 + (-3500) -> clamped to -8000
-    assert!((rt.scroll.scrolls[&list].coast() - MAX_FLING_VELOCITY).abs() < 1e-3);
+    fling_y(&mut rt, 3, 120.0, 260.0, -240.0, 0.20); // -6000 + -20000 -> clamped to -24000
+    assert!((rt.scroll.scrolls[&list].coast() - MAX_BOOSTED_VELOCITY).abs() < 1e-3);
+
+    // One fling alone, however fast, keeps its own limit.
+    let mut alone = boost_rig();
+    let one = node_id(&alone, "list");
+    fling_y(&mut alone, 1, 120.0, 270.0, -600.0, 0.0);
+    assert!((alone.scroll.scrolls[&one].coast() - MAX_FLING_VELOCITY).abs() < 1e-3);
 
     // 2. Horizontal LTR and RTL rapid same-direction flings (plus RTL reversal parity).
     for rtl in [false, true] {
@@ -186,7 +192,7 @@ fn rapid_sequential_same_direction_fling_boosts_vertical_horizontal_ltr_and_rtl(
 
         fling_x(&mut rt_x, 2, start_x, 50.0, forward_dx, 0.10);
         let boosted_x = rt_x.scroll.scrolls[&strip].x.coast();
-        let expected_x = 2500.0 + caught_x * 0.5;
+        let expected_x = 2500.0 + caught_x;
         assert!(
             (boosted_x - expected_x).abs() < 2.0,
             "rtl={rtl}: rapid horizontal fling must boost: expected ~{expected_x}, got {boosted_x}"

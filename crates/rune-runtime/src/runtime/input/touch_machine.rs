@@ -41,9 +41,11 @@ use two_finger::{step_post_pinch_move, step_two_finger_cancel, step_two_finger_e
 /// sequential fling momentum chaining to apply.
 #[doc(hidden)] pub const FLING_BOOST_WINDOW_SECS: f64 = 0.45;
 /// Fraction of the caught viewport's velocity added to a rapid same-direction fling.
-#[doc(hidden)] pub const FLING_BOOST_FACTOR: f32 = 0.5;
-/// Maximum fling velocity (pt/s), matching `TouchEffect::Fling` and `VelocityTrack`.
+#[doc(hidden)] pub const FLING_BOOST_FACTOR: f32 = 1.0;
+/// Maximum velocity (pt/s) of one fling, matching `VelocityTrack`.
 #[doc(hidden)] pub const MAX_FLING_VELOCITY: f32 = 8000.0;
+/// Maximum velocity (pt/s) rapid same-direction flings reach together.
+#[doc(hidden)] pub const MAX_BOOSTED_VELOCITY: f32 = MAX_FLING_VELOCITY * 3.0;
 
 /// Momentum carried from a `Mode::Caught` touch into a same-viewport, same-axis `Mode::Pan` so
 /// rapid sequential same-direction flings chain velocity like iOS `UIScrollView`.
@@ -725,7 +727,7 @@ fn apply_fling_boost(release_vel: f32, boost: Option<FlingBoost>, lift_time: f64
     if boost.vel == 0.0 || release_vel.signum() != boost.vel.signum() {
         return release_vel;
     }
-    (release_vel + boost.vel * FLING_BOOST_FACTOR).clamp(-MAX_FLING_VELOCITY, MAX_FLING_VELOCITY)
+    (release_vel + boost.vel * FLING_BOOST_FACTOR).clamp(-MAX_BOOSTED_VELOCITY, MAX_BOOSTED_VELOCITY)
 }
 
 /// Clamps non-finite or sub-threshold finger release velocity to `0.0` so slow positioning drags

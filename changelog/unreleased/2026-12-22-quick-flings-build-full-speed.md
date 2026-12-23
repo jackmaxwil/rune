@@ -1,0 +1,1 @@
+- **Touch: quick flings the same way build up speed as a native list's do.** A rapid second fling keeps all of the momentum its finger caught, not half, and several together reach 24,000 points a second where one alone stays at 8,000.

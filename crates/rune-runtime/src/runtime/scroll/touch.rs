@@ -603,7 +603,8 @@ impl RuntimeCore {
                 }
                 TouchEffect::Fling { id, horizontal, velocity, touch_origin } => {
                     if self.is_touch_viewport_hidden(id) { continue; }
-                    let clean_v = if velocity.is_finite() { velocity.clamp(-8000.0, 8000.0) } else { 0.0 };
+                    let most = if touch_origin { input::touch_machine::MAX_BOOSTED_VELOCITY } else { input::touch_machine::MAX_FLING_VELOCITY };
+                    let clean_v = if velocity.is_finite() { velocity.clamp(-most, most) } else { 0.0 };
                     let clamped = f64::from(clean_v);
                     let Some((offset_vel, off, max)) = self.scroll.scrolls.get_mut(&id).map(|st| {
                         let (off, max) = sanitize_axis(st, horizontal);
